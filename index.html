@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart City - Gestion Stationnement</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --green: #10b981; --red: #ef4444; --orange: #f59e0b; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: var(--bg); color: var(--text); padding: 2rem; margin: 0; }
+        h1 { text-align: center; color: #38bdf8; font-weight: 300; letter-spacing: 2px; margin-bottom: 5px; }
+        .status-net { text-align: center; font-size: 0.9rem; color: #64748b; margin-bottom: 2rem; }
+        
+        .city-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; max-width: 1200px; margin: 0 auto; }
+        
+        .parking-card { background: var(--card); border-radius: 15px; padding: 1.5rem; box-shadow: 0 10px 25px rgba(0,0,0,0.5); border-top: 4px solid #38bdf8; }
+        .parking-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 1rem; margin-bottom: 1rem; }
+        .parking-header h2 { margin: 0; font-size: 1.5rem; }
+        .badge { background: #334155; padding: 5px 15px; border-radius: 20px; font-weight: bold; }
+        
+        .spots-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+        .spot { aspect-ratio: 2/1; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: bold; transition: all 0.3s ease; background: #334155; color: #fff; }
+        
+        .spot.LIB { background: var(--green); color: #000; box-shadow: 0 0 15px rgba(16, 185, 129, 0.2); }
+        .spot.RES { background: var(--orange); color: #000; box-shadow: 0 0 15px rgba(245, 158, 11, 0.4); animation: pulse 1.5s infinite; }
+        .spot.OCC { background: var(--red); color: #fff; opacity: 0.8; }
+        
+        .spot span { font-size: 0.75rem; text-transform: uppercase; margin-top: 4px; font-weight: normal; }
+
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+    </style>
+</head>
+<body>
+
+    <h1>🏙️ SMART CITY SUPERVISION</h1>
+    <div class="status-net" id="status">En attente de connexion...</div>
+
+    <div class="city-grid">
+        </div>
+
+    <script>
+        // Création de l'interface des 3 parkings
+        const container = document.querySelector('.city-grid');
+        const parkings = ['P1', 'P2', 'P3'];
+        
+        parkings.forEach(p => {
+            container.innerHTML += `
+                <div class="parking-card" id="card-${p}">
+                    <div class="parking-header">
+                        <h2>Parking ${p}</h2>
+                        <div class="badge" id="badge-${p}">? Libres</div>
+                    </div>
+                    <div class="spots-grid">
+                        <div class="spot" id="spot-${p}-1">Pl. 1<span>Hors Ligne</span></div>
+                        <div class="spot" id="spot-${p}-2">Pl. 2<span>Hors Ligne</span></div>
+                        <div class="spot" id="spot-${p}-3">Pl. 3<span>Hors Ligne</span></div>
+                        <div class="spot" id="spot-${p}-4">Pl. 4<span>Hors Ligne</span></div>
+                    </div>
+                </div>
+            `;
+        });
+
+        // Connexion MQTT
+        const client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+        const statusDiv = document.getElementById('status');
+
+        client.on('connect', () => {
+            statusDiv.innerText = "Connecté au réseau de la ville 🟢";
+            statusDiv.style.color = "var(--green)";
+            client.subscribe('smartcity_demo_2026/+/etat'); // Écoute tous les parkings
+        });
+
+        client.on('message', (topic, message) => {
+            const data = JSON.parse(message.toString());
+            const id = data.id; // P1, P2 ou P3
+            
+            // Mise à jour du compteur
+            document.getElementById(`badge-${id}`).innerText = `${data.libres} Libres`;
+            
+            // Mise à jour des places
+            data.places.forEach(place => {
+                const el = document.getElementById(`spot-${id}-${place.id}`);
+                el.className = `spot ${place.etat}`;
+                
+                let textEtat = "Erreur";
+                if(place.etat === 'LIB') textEtat = "Libre";
+                if(place.etat === 'RES') textEtat = "Réservée (Arrive...)";
+                if(place.etat === 'OCC') textEtat = "Occupée";
+                
+                el.innerHTML = `Pl. ${place.id}<span>${textEtat}</span>`;
+            });
+        });
+    </script>
+</body>
+</html>
